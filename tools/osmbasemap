@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Make an offline background map for OSM Field Map.
+# usage: osmbasemap [west,south,east,north] [name]
+set -euo pipefail
+bbox=${1:--124.50,39.97,-122.44,41.47}
+name=${2:-humtrin}
+out="$HOME/osmfield-exports"
+day=$(date -u -d yesterday +%Y%m%d)
+mkdir -p "$out"
+sudo docker run --rm -v "$out:/data" protomaps/go-pmtiles \
+  extract "https://build.protomaps.com/$day.pmtiles" "/data/$name.pmtiles" --bbox="$bbox"
+echo "Saved to $out/$name.pmtiles"

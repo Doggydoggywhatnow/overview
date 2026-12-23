@@ -1,9 +1,11 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const map = L.map('map', { preferCanvas: true, zoomControl: false }).setView([40.75, -123.8], 8);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+const onlineMap = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19, attribution: '&copy; OpenStreetMap contributors', referrerPolicy: 'strict-origin-when-cross-origin'
-}).addTo(map);
+});
+let offlineMap = null;    // { name, file, bounds, layer }
+let useOffline = true;
 
 let layers = [];          // saved queries, in display order
 const drawn = new Map();  // layer id -> Leaflet group
@@ -12,16 +14,20 @@ let db;
 // ---------- storage ----------
 function openDb() {
   return new Promise((ok, fail) => {
-    const req = indexedDB.open('fieldmap', 1);
-    req.onupgradeneeded = () => req.result.createObjectStore('layers', { keyPath: 'id' });
+    const req = indexedDB.open('fieldmap', 2);
+    req.onupgradeneeded = () => {
+      const names = req.result.objectStoreNames;
+      if (!names.contains('layers')) req.result.createObjectStore('layers', { keyPath: 'id' });
+      if (!names.contains('basemap')) req.result.createObjectStore('basemap');
+    };
     req.onsuccess = () => ok(req.result);
     req.onerror = () => fail(req.error);
   });
 }
-function store(mode, work) {
+function store(mode, work, table = 'layers') {
   return new Promise((ok, fail) => {
-    const tx = db.transaction('layers', mode);
-    const req = work(tx.objectStore('layers'));
+    const tx = db.transaction(table, mode);
+    const req = work(tx.objectStore(table));
     tx.oncomplete = () => ok(req && req.result);
     tx.onerror = tx.onabort = () => fail(tx.error);
   });
@@ -43,6 +49,64 @@ function toast(message) {
   $('toast').hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { $('toast').hidden = true; }, 4000);
+}
+
+// ---------- background map ----------
+function showBackground() {
+  const offline = offlineMap && useOffline;
+  if (offlineMap) offline ? offlineMap.layer.addTo(map) : offlineMap.layer.remove();
+  offline ? onlineMap.remove() : onlineMap.addTo(map);
+}
+
+// Reads the .pmtiles file in place; nothing is fetched from the network
+async function loadOfflineMap(file, name) {
+  const archive = new pmtiles.PMTiles(new pmtiles.FileSource(file));
+  const h = await archive.getHeader();
+  if (h.tileType !== 1) throw new Error('not a vector map');
+  const bounds = [[h.minLat, h.minLon], [h.maxLat, h.maxLon]];
+  const layer = protomapsL.leafletLayer({ url: archive, flavor: 'light', lang: 'en', maxDataZoom: h.maxZoom, maxZoom: 19 });
+  if (offlineMap) offlineMap.layer.remove();
+  offlineMap = { name, bounds, layer };
+  useOffline = true;
+  showBackground();
+}
+
+$('mapInput').onchange = async () => {
+  const file = $('mapInput').files[0];
+  $('mapInput').value = '';
+  if (!file) return;
+  toast('Adding map…');
+  try {
+    await loadOfflineMap(file, file.name);
+  } catch (e) {
+    return toast('That is not a usable .pmtiles map file.');
+  }
+  closePanel();
+  map.fitBounds(offlineMap.bounds);
+  try {
+    await store('readwrite', s => s.put({ file, name: file.name }, 'current'), 'basemap');
+    toast('Offline map added.');
+  } catch (e) { toast('Map is showing but could not be saved. Check free space.'); }
+};
+
+function mapCard() {
+  const card = el('div', { className: 'card' }, el('div', { className: 'name', textContent: 'Background map' }));
+  if (offlineMap) {
+    const check = el('input', { type: 'checkbox', checked: useOffline, ariaLabel: 'Use offline map' });
+    check.onchange = () => { useOffline = check.checked; showBackground(); };
+    card.append(el('label', { className: 'row' }, check, el('span', { className: 'grow small', textContent: 'Use offline map (' + offlineMap.name + ')' })),
+      el('div', { className: 'row' },
+        button('Replace', () => $('mapInput').click()),
+        button('Remove', async () => {
+          await store('readwrite', s => s.delete('current'), 'basemap');
+          offlineMap.layer.remove(); offlineMap = null;
+          showBackground(); showLayers();
+        })));
+  } else {
+    card.append(el('div', { className: 'small', textContent: 'Needs internet. Add a .pmtiles file to use the map without signal.' }),
+      el('div', { className: 'row' }, button('Add offline map', () => $('mapInput').click())));
+  }
+  return card;
 }
 
 // ---------- map ----------
@@ -122,7 +186,8 @@ function showLayers() {
   openPanel('Layers',
     button('Add query files', () => $('fileInput').click(), { className: 'primary' }),
     ...(layers.length ? [el('div', { className: 'row' }, sort), ...cards]
-      : [el('p', { textContent: 'No queries yet. Export one on your computer, copy it to this phone, then add it here.' })]));
+      : [el('p', { textContent: 'No queries yet. Export one on your computer, copy it to this phone, then add it here.' })]),
+    mapCard());
 }
 
 function showLegend() {
@@ -251,6 +316,9 @@ $('closeBtn').onclick = closePanel;
 openDb().then(async d => {
   db = d;
   layers = (await store('readonly', s => s.getAll())).sort((a, b) => a.order - b.order);
+  const saved = await store('readonly', s => s.get('current'), 'basemap');
+  if (saved) await loadOfflineMap(saved.file, saved.name).catch(() => toast('Could not read the offline map.'));
+  showBackground();
   drawAll();
   if (layers.length) zoomTo(layers[0]); else showLayers();
-}).catch(() => toast('Could not open storage.'));
+}).catch(() => { showBackground(); toast('Could not open storage.'); });

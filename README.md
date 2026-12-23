@@ -21,8 +21,14 @@ Plain Overpass JSON (`[out:json]` with `out center;` or `out geom;`) also import
 
 ## Offline
 
-Saved queries and your location work without internet. The background map needs a
-connection, apart from areas the phone happens to have cached.
+Saved queries and your location always work without internet. For the background map,
+make a map file on your computer (needs Docker):
+
+    tools/osmbasemap                                   # Humboldt and Trinity, about 50 MB
+    tools/osmbasemap -124.50,40.00,-123.40,41.47 name  # any west,south,east,north box
+
+Copy the `.pmtiles` file to your phone, then **Layers > Add offline map**.
+It comes from the [Protomaps](https://protomaps.com) daily build of OpenStreetMap.
 
 ## Build
 
@@ -38,4 +44,5 @@ For iOS you need a Mac with Xcode: `npm ci && npm run sync && npx cap open ios`.
 ## Credits
 
 Map data and tiles © OpenStreetMap contributors. Uses [Leaflet](https://leafletjs.com/)
-(licence in `www/vendor/LICENSE`) and [Capacitor](https://capacitorjs.com/).
+and [protomaps-leaflet](https://github.com/protomaps/protomaps-leaflet)
+(Leaflet and protomaps-leaflet licences in `www/vendor/`; pmtiles is BSD-3-Clause, by Protomaps) and [Capacitor](https://capacitorjs.com/).
