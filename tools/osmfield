@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Run an Overpass query on your computer and save the results for OSM Field Map."""
+import argparse, datetime, json, os, re, urllib.parse, urllib.request
+
+GREEN, RED, GRAY, BLUE = "#16a34a", "#dc2626", "#9ca3af", "#2563eb"
+
+def esc(s):
+    return s.replace("\\", "\\\\").replace('"', '\\"')
+
+def build_query(terms):
+    if len(terms) == 1 and terms[0].endswith(".overpassql"):
+        with open(terms[0], encoding="utf-8") as f:
+            return f.read()
+    filters = ""
+    for t in terms:
+        if "=" in t:
+            k, v = t.split("=", 1)
+            filters += f'["{esc(k)}"="{esc(v)}"]'
+        else:
+            filters += f'["name"~"{esc(t)}",i]'
+    return f"[out:json][timeout:180];nwr{filters};out center;"
+
+def rule(color, label, key, value):
+    return {"color": color, "label": label, "tags": {key: value}}
+
+def build_legend(query, check):
+    if check:
+        return ([rule(GREEN, f"{check} is recorded", check, "*")],
+                {"color": RED, "label": f"Missing {check}"})
+    if "seats:separated" in query or re.search(r'"amenity"\s*=\s*"bench"', query):
+        return ([rule(RED, "Seats separated", "seats:separated", "yes"),
+                 rule(GREEN, "Seats not separated", "seats:separated", "no")],
+                {"color": GRAY, "label": "seats:separated not recorded"})
+    if re.search(r'"power"\s*=\s*"(pole|tower)"', query):
+        return ([rule(RED, "Power tower", "power", "tower"),
+                 rule(BLUE, "Power pole", "power", "pole"),
+                 rule(GREEN, "Other utility pole", "man_made", "utility_pole")],
+                {"color": GRAY, "label": "Other"})
+    return [], {"color": BLUE, "label": "Result"}
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("terms", nargs="+", help="a .overpassql file, or name / key=value terms")
+    p.add_argument("-n", "--name", help="name shown in the app")
+    p.add_argument("-c", "--check", metavar="TAG", help="green if TAG is recorded, red if missing")
+    p.add_argument("-o", "--out", default="~/osmfield-exports", help="output folder")
+    p.add_argument("--server", default="http://localhost:12345/api/interpreter")
+    a = p.parse_args()
+
+    query = build_query(a.terms)
+    data = urllib.parse.urlencode({"data": query}).encode()
+    with urllib.request.urlopen(a.server, data) as r:
+        result = json.load(r)
+    # A remark means the server gave up part way, so the results are incomplete
+    if result.get("remark"):
+        raise SystemExit("Query failed: " + result["remark"])
+    if not result["elements"]:
+        raise SystemExit("0 found, nothing saved")
+
+    name = a.name or os.path.splitext(os.path.basename(a.terms[0]))[0]
+    legend, fallback = build_legend(query, a.check)
+    result.update(name=name, query=query, legend=legend, fallback=fallback,
+                  created=datetime.datetime.now(datetime.timezone.utc).isoformat())
+    folder = os.path.expanduser(a.out)
+    os.makedirs(folder, exist_ok=True)
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-.") or "query"
+    path = os.path.join(folder, safe + ".osmfield.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(result, f)
+    print(f"{len(result['elements'])} found, saved to {path}")
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,13 @@
+{
+  "name": "Sample benches (made-up data)",
+  "legend": [
+    {"color": "#dc2626", "label": "Seats separated", "tags": {"seats:separated": "yes"}},
+    {"color": "#16a34a", "label": "Seats not separated", "tags": {"seats:separated": "no"}}
+  ],
+  "fallback": {"color": "#9ca3af", "label": "seats:separated not recorded"},
+  "elements": [
+    {"type": "node", "lat": 40.8021, "lon": -124.1637, "tags": {"amenity": "bench", "seats:separated": "yes"}},
+    {"type": "node", "lat": 40.8030, "lon": -124.1620, "tags": {"amenity": "bench", "seats:separated": "no"}},
+    {"type": "node", "lat": 40.8012, "lon": -124.1605, "tags": {"amenity": "bench"}}
+  ]
+}

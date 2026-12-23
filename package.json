@@ -1,0 +1,20 @@
+{
+  "name": "osm-field-map",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Take Overpass query results into the field",
+  "scripts": {
+    "vendor": "cp node_modules/leaflet/dist/leaflet.js node_modules/leaflet/dist/leaflet.css node_modules/leaflet/LICENSE www/vendor/",
+    "sync": "npm run vendor && cap sync",
+    "apk": "npm run sync && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.7.2",
+    "@capacitor/core": "^8.7.2",
+    "@capacitor/ios": "^8.7.2",
+    "leaflet": "^1.9.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.7.2"
+  }
+}

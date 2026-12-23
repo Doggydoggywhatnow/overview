@@ -1,0 +1,6 @@
+{
+  "appId": "io.github.doggydoggywhatnow.fieldmap",
+  "appName": "OSM Field Map",
+  "webDir": "www",
+  "appendUserAgent": "OSMFieldMap/0.1"
+}

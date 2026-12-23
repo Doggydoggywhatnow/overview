@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' capacitor: https://localhost; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>OSM Field Map</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="map"></div>
+<nav>
+  <button id="layersBtn">Layers</button>
+  <button id="legendBtn">Legend</button>
+  <button id="locateBtn">My location</button>
+</nav>
+<section id="panel" hidden>
+  <header><h2 id="panelTitle"></h2><button id="closeBtn">Close</button></header>
+  <div id="panelBody"></div>
+</section>
+<input id="fileInput" type="file" multiple hidden>
+<div id="toast" role="status" hidden></div>
+<script src="vendor/leaflet.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
